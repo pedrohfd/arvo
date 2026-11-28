@@ -3177,6 +3177,36 @@
 	flex: none;
 	min-height: 100%;
 }
+/* Início (celular): saldo e cartões ficam parados no fundo e o cartão de transações sobe por cima
+   deles, com uma sombra pequena em cima. A área que rola começa uma folga abaixo da barra de cima e
+   é recortada com os mesmos cantos do cartão: ao rolar, o cartão para ali, com a borda à mostra, e
+   a lista passa por baixo dela. */
+@media (max-width: 639px) {
+	.collapse-area:has(> .sheet--over) {
+		margin-top: var(--spacing-3);
+		clip-path: inset(0 round var(--radius-xl) var(--radius-xl) 0 0);
+	}
+	.collapse-area > .pinned {
+		position: sticky;
+		top: 0;
+		flex: none;
+	}
+	.collapse-area > .pinned .balance-wrap {
+		padding-top: var(--spacing-3);
+	}
+	.collapse-area > .sheet.sheet--over {
+		position: relative;
+		z-index: 1;
+	}
+	/* Os cantos de cima já vêm do recorte; com raio aqui as linhas apareciam atrás deles */
+	.collapse-area > .sheet.sheet--over > .sheet__head {
+		border-radius: 0;
+		padding-bottom: var(--spacing-3);
+	}
+	.collapse-area > .sheet.sheet--over.is-lifted {
+		box-shadow: var(--shadow-lift);
+	}
+}
 .collapse-area > .sheet > .sheet__head {
 	position: sticky;
 	top: 0;
