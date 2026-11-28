@@ -53,7 +53,7 @@ import {
 	queuedRowsOfMonth,
 } from "@/lib/queued-view";
 import { useRecent } from "@/lib/recent-registered";
-import { useCollapse } from "@/lib/use-collapse";
+import { useCardCover } from "@/lib/use-card-cover";
 import { useCountTo } from "@/lib/use-count-to";
 import { useDesktop } from "@/lib/use-desktop";
 import { trpc } from "@/utils/trpc";
@@ -96,9 +96,11 @@ function Inicio() {
 	// Celular: ao subir a lista, o saldo grande sai da tela e o saldo compacto aparece no topo.
 	const {
 		scrollRef: setScrollEl,
-		targetRef: setBalanceEl,
+		balanceRef: setBalanceEl,
+		cardRef: setCardEl,
+		lifted,
 		collapsed: compact,
-	} = useCollapse();
+	} = useCardCover();
 	const home = useQuery({
 		...trpc.summary.home.queryOptions({ month: selected ?? undefined }),
 		placeholderData: keepPreviousData,
@@ -164,26 +166,20 @@ function Inicio() {
 			?.scrollIntoView({ block: "nearest" });
 	}, [selectedId]);
 
-	const bar = (
-		disabled?: boolean,
-		balanceText?: ReactNode,
-		showBalance = false,
-	) => (
+	const bar = (balanceText?: ReactNode, showBalance = false) => (
 		<TopBar
 			month={shownMonth}
 			balanceText={balanceText}
 			showBalance={showBalance}
-			searchDisabled={disabled}
 			monthDisabled={!home.data}
 			onMonth={() => setSheetOpen(true)}
-			onSearch={() => setSearching(true)}
 		/>
 	);
 
 	if (home.isError || list.isError || movements.isError) {
 		return (
 			<Page>
-				{bar(true)}
+				{bar()}
 				<Problem
 					onRetry={() => {
 						home.refetch();
@@ -197,7 +193,7 @@ function Inicio() {
 	if (!home.data || switching || !list.data || !movements.data) {
 		return (
 			<Page>
-				{bar(true)}
+				{bar()}
 				<Loading />
 			</Page>
 		);
@@ -331,7 +327,6 @@ function Inicio() {
 	return (
 		<Page>
 			{bar(
-				isEmpty,
 				<AnimatedMoney
 					cents={balance.balanceCents}
 					resetKey={home.data.month}
@@ -339,86 +334,98 @@ function Inicio() {
 				compact,
 			)}
 			<div className="collapse-area" ref={setScrollEl}>
-				{outbox.online ? null : (
-					<div className="banner" role="status">
-						<WifiSlashIcon size={20} aria-hidden />
-						<p className="banner__text">
-							<b>Sem internet.</b> Dados de {clockLabel(home.dataUpdatedAt)}; o
-							que você registrar é enviado depois.
-						</p>
-					</div>
-				)}
+				<div className="pinned">
+					{outbox.online ? null : (
+						<div className="banner" role="status">
+							<WifiSlashIcon size={20} aria-hidden />
+							<p className="banner__text">
+								<b>Sem internet.</b> Dados de {clockLabel(home.dataUpdatedAt)};
+								o que você registrar é enviado depois.
+							</p>
+						</div>
+					)}
 
-				<div className="balance-wrap">
-					<div className="balance" ref={setBalanceEl}>
-						<span className="balance__label">
-							{balanceLabel(home.data.month, currentMonth)}
-						</span>
-						<Balance cents={balance.balanceCents} resetKey={home.data.month} />
-					</div>
-					{!isPast && credit.totalCents > 0 && credit.nextDueDate ? (
-						<p className="text-(length:--text-size-small) mt-2 flex items-center gap-1 text-[var(--color-text-muted)]">
-							<CreditCardIcon size={14} aria-hidden />
-							<span>
-								No crédito, a pagar{" "}
-								<b className="font-semibold text-[var(--color-text)]">
-									{formatMoney(credit.totalCents)}
-								</b>{" "}
-								· vence {formatShortDate(credit.nextDueDate)}
+					<div className="balance-wrap">
+						<div className="balance" ref={setBalanceEl}>
+							<span className="balance__label">
+								{balanceLabel(home.data.month, currentMonth)}
 							</span>
-						</p>
-					) : null}
+							<Balance
+								cents={balance.balanceCents}
+								resetKey={home.data.month}
+							/>
+						</div>
+						{!isPast && credit.totalCents > 0 && credit.nextDueDate ? (
+							<p className="text-(length:--text-size-small) mt-2 flex items-center gap-1 text-[var(--color-text-muted)]">
+								<CreditCardIcon size={14} aria-hidden />
+								<span>
+									No crédito, a pagar{" "}
+									<b className="font-semibold text-[var(--color-text)]">
+										{formatMoney(credit.totalCents)}
+									</b>{" "}
+									· vence {formatShortDate(credit.nextDueDate)}
+								</span>
+							</p>
+						) : null}
+					</div>
+
+					<section className="screen-summary" aria-label="Resumo do mês">
+						<div className="stat-pair">
+							<StatCard
+								variant="in"
+								label={`Entrou em ${short}`}
+								value={isEmpty ? null : `+ ${formatMoney(totals.entrouCents)}`}
+								icon={<ArrowDownLeftIcon size={16} aria-hidden />}
+							/>
+							<StatCard
+								label={`Saiu em ${short}`}
+								value={isEmpty ? null : `− ${formatMoney(totals.saiuCents)}`}
+								icon={<ArrowUpRightIcon size={16} aria-hidden />}
+							/>
+						</div>
+						{receivable.totalCents > 0 ? (
+							<Link
+								to="/receber"
+								className="stat-card stat-card--wide stat-card--owed"
+							>
+								<span className="stat-card__badge">
+									<UsersThreeIcon size={16} aria-hidden />
+								</span>
+								<div className="stat-card__text">
+									<span className="stat-card__label">
+										A receber · {receivable.byPerson.length}{" "}
+										{receivable.byPerson.length === 1 ? "pessoa" : "pessoas"}
+									</span>
+									<span className="stat-card__value">
+										{formatMoney(receivable.totalCents)}
+									</span>
+								</div>
+								<CaretRightIcon
+									size={18}
+									className="stat-card__chevron"
+									aria-hidden
+								/>
+							</Link>
+						) : null}
+					</section>
 				</div>
 
-				<section className="screen-summary" aria-label="Resumo do mês">
-					<div className="stat-pair">
-						<StatCard
-							variant="in"
-							label={`Entrou em ${short}`}
-							value={isEmpty ? null : `+ ${formatMoney(totals.entrouCents)}`}
-							icon={<ArrowDownLeftIcon size={16} aria-hidden />}
-						/>
-						<StatCard
-							label={`Saiu em ${short}`}
-							value={isEmpty ? null : `− ${formatMoney(totals.saiuCents)}`}
-							icon={<ArrowUpRightIcon size={16} aria-hidden />}
-						/>
-					</div>
-					{receivable.totalCents > 0 ? (
-						<Link
-							to="/receber"
-							className="stat-card stat-card--wide stat-card--owed"
-						>
-							<span className="stat-card__badge">
-								<UsersThreeIcon size={16} aria-hidden />
-							</span>
-							<div className="stat-card__text">
-								<span className="stat-card__label">
-									A receber · {receivable.byPerson.length}{" "}
-									{receivable.byPerson.length === 1 ? "pessoa" : "pessoas"}
-								</span>
-								<span className="stat-card__value">
-									{formatMoney(receivable.totalCents)}
-								</span>
-							</div>
-							<CaretRightIcon
-								size={18}
-								className="stat-card__chevron"
-								aria-hidden
-							/>
-						</Link>
-					) : null}
-				</section>
-
-				<section className="sheet sheet--desk" aria-label="Transações do mês">
+				<section
+					className={cn("sheet sheet--desk sheet--over", lifted && "is-lifted")}
+					aria-label="Transações do mês"
+					ref={setCardEl}
+				>
 					<div className="sheet__head">
 						<h2 className="sheet__title">Transações</h2>
-						{isEmpty ? null : (
-							<span className="sheet__count">
-								{transactions.length + movements.data.length + queued.length} em{" "}
-								{short}
-							</span>
-						)}
+						<button
+							type="button"
+							className="icon-btn -my-2.5 self-center"
+							aria-label="Buscar neste mês"
+							disabled={isEmpty}
+							onClick={() => setSearching(true)}
+						>
+							<MagnifyingGlassIcon size={22} aria-hidden />
+						</button>
 					</div>
 					{isEmpty ? (
 						firstMonth === null ? (
@@ -465,19 +472,15 @@ function TopBar({
 	month,
 	balanceText,
 	showBalance,
-	searchDisabled,
 	monthDisabled,
 	onMonth,
-	onSearch,
 }: {
 	month: string;
 	/** Saldo compacto, no meio da barra; só aparece quando `showBalance` (o grande saiu da tela). */
 	balanceText?: ReactNode;
 	showBalance?: boolean;
-	searchDisabled?: boolean;
 	monthDisabled?: boolean;
 	onMonth: () => void;
-	onSearch: () => void;
 }) {
 	return (
 		<div className="flex h-12 items-center justify-between pt-1 pr-3 pl-5">
@@ -497,15 +500,8 @@ function TopBar({
 			>
 				{balanceText}
 			</span>
-			<button
-				type="button"
-				className="icon-btn"
-				aria-label="Buscar"
-				disabled={searchDisabled}
-				onClick={onSearch}
-			>
-				<MagnifyingGlassIcon size={22} aria-hidden />
-			</button>
+			{/* Do tamanho do botão de busca que saiu daqui: mantém o saldo no meio da barra */}
+			<span className="size-11 shrink-0" aria-hidden />
 		</div>
 	);
 }
